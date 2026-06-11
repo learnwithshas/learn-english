@@ -178,6 +178,83 @@ function StepBar({step}) {
   );
 }
 
+const UPI_ID = "anushaselvan123-1@oksbi";
+const GPayQR = "/gpay-qr.png";
+
+function PaymentQR({ compact = false }) {
+  const size = compact ? 130 : 168;
+  return (
+    <div style={{ textAlign: "center", margin: compact ? "10px 0 6px" : "14px 0 10px" }}>
+      <img
+        src={GPayQR}
+        alt="Scan to pay with Google Pay"
+        style={{
+          width: size,
+          height: size,
+          objectFit: "contain",
+          borderRadius: 10,
+          border: `2px solid ${C.creamMid}`,
+          background: C.white,
+          padding: 6,
+        }}
+      />
+      <p style={{ color: C.textMute, fontSize: 11, margin: "8px 0 0", fontFamily: "Inter,sans-serif" }}>
+        Scan to pay ₹300 via Google Pay
+      </p>
+    </div>
+  );
+}
+
+function WelcomeGuide({ name }) {
+  const section = { marginBottom: 18, textAlign: "left" };
+  const heading = { fontSize: 13, fontWeight: 800, color: C.navy, margin: "0 0 8px", fontFamily: "Inter,sans-serif" };
+  const list = { margin: 0, paddingLeft: 18, color: C.textMute, fontSize: 13, lineHeight: 1.75, fontFamily: "Inter,sans-serif" };
+  return (
+    <div style={{ textAlign: "left" }}>
+      <p style={{ color: C.textMute, fontSize: 14, lineHeight: 1.75, margin: "0 0 18px", fontFamily: "Inter,sans-serif" }}>
+        Good Evening! 😊<br/>
+        Thank you for your interest in our Spoken English Course — we're excited to have you on board{name ? `, ${name}` : ""}!
+        Here's everything you need to know before we get started:
+      </p>
+      <div style={section}>
+        <p style={heading}>📋 What You'll Need</p>
+        <ul style={list}>
+          <li>A notebook &amp; pen for notes and tasks</li>
+          <li>A mobile or laptop with a stable internet connection</li>
+          <li>An open mind — mistakes are part of learning, and speaking is how you grow!</li>
+        </ul>
+      </div>
+      <div style={section}>
+        <p style={heading}>💻 How Classes Work</p>
+        <ul style={list}>
+          <li>Sessions are held via Google Meet</li>
+          <li>One link will be shared and used for all classes throughout the course</li>
+        </ul>
+      </div>
+      <div style={{ ...section, background: C.goldPale, border: `1px solid ${C.gold}`, borderRadius: 12, padding: "14px 16px" }}>
+        <p style={heading}>💰 Fee Details</p>
+        <ul style={list}>
+          <li>Initial payment: <strong style={{ color: C.navy }}>₹300</strong> (due before Monday afternoon)</li>
+          <li>Pay to UPI: <strong style={{ color: C.navy, fontFamily: "monospace" }}>{UPI_ID}</strong></li>
+          <li>Remaining balance can be cleared within 10 days of joining</li>
+        </ul>
+        <PaymentQR compact />
+      </div>
+      <div style={section}>
+        <p style={heading}>✅ A Few Things to Keep in Mind</p>
+        <ul style={list}>
+          <li>Regular attendance makes a big difference</li>
+          <li>Tasks and speaking activities are mandatory for the best results</li>
+        </ul>
+      </div>
+      <p style={{ color: C.textMute, fontSize: 13, lineHeight: 1.75, margin: 0, fontFamily: "Inter,sans-serif" }}>
+        We're here to help you speak with confidence and fluency. See you in class! 🙌<br/>
+        <strong style={{ color: C.navy }}>Thank you.</strong>
+      </p>
+    </div>
+  );
+}
+
 /* ── FEATURES ─────────────────────────────────────── */
 const FEATURES = [
   {icon:"💬",label:"Speak Fluently"},
@@ -202,8 +279,69 @@ export default function App() {
   const [form,setForm]=useState({name:"",email:"",phone:"",city:""});
   const [errors,setErrors]=useState({});
   const [hovBtn,setHovBtn]=useState(false);
+  const [submitting,setSubmitting]=useState(false);
+  const [submitError,setSubmitError]=useState("");
 
   function update(f,v){setForm(x=>({...x,[f]:v}));setErrors(e=>({...e,[f]:""}))}
+  async function confirmBooking(){
+    if(!validate()) return;
+    const accessKey=import.meta.env.VITE_WEB3FORMS_ACCESS_KEY;
+    const sheetUrl=import.meta.env.VITE_GOOGLE_SHEET_URL;
+    if(!accessKey&&!sheetUrl){
+      setSubmitError("Registration is not set up yet. Please contact learnenglishwithshas@gmail.com.");
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError("");
+    const payload={
+      name:form.name,
+      email:form.email,
+      phone:form.phone,
+      city:form.city,
+      course:"Speak English With Confidence",
+      fee:"₹300 initial",
+    };
+    const logToSheet=sheetUrl
+      ?fetch(sheetUrl,{
+        method:"POST",
+        mode:"no-cors",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload),
+      })
+      :null;
+    try{
+      if(accessKey){
+        const res=await fetch("https://api.web3forms.com/submit",{
+          method:"POST",
+          headers:{"Content-Type":"application/json",Accept:"application/json"},
+          body:JSON.stringify({
+            access_key:accessKey,
+            subject:`New course registration: ${form.name}`,
+            from_name:form.name,
+            email:form.email,
+            phone:form.phone,
+            city:form.city,
+            message:[
+              `Name: ${form.name}`,
+              `Email: ${form.email}`,
+              `WhatsApp: ${form.phone}`,
+              `City: ${form.city}`,
+              `Course: ${payload.course}`,
+              `Initial fee: ${payload.fee}`,
+            ].join("\n"),
+          }),
+        });
+        const data=await res.json();
+        if(!data.success) throw new Error(data.message||"Submission failed");
+      }
+      if(logToSheet) await logToSheet;
+      setView("success");
+    }catch(err){
+      setSubmitError(err.message||"Could not send registration. Please email learnenglishwithshas@gmail.com instead.");
+    }finally{
+      setSubmitting(false);
+    }
+  }
   function validate(){
     const e={};
     if(!form.name.trim())e.name="Name is required";
@@ -228,22 +366,23 @@ export default function App() {
   if(view==="success") return (
     <>
       <style>{CSS}</style>
-      <div style={{minHeight:"100vh",background:C.cream,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
-        <div className="anim-scaleIn" style={{background:C.white,borderRadius:24,padding:"52px 44px",maxWidth:460,textAlign:"center",border:`1px solid ${C.creamMid}`}}>
-          <div style={{width:80,height:80,borderRadius:"50%",background:C.goldPale,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 20px",fontSize:36,animation:"starPop 0.6s cubic-bezier(.22,.68,0,1.2) both"}}>🎓</div>
-          <h2 style={{fontFamily:"Playfair Display,serif",fontSize:28,color:C.navy,marginBottom:8,fontWeight:900}}>You're In!</h2>
-          <p style={{color:C.textMute,lineHeight:1.75,marginBottom:6,fontSize:15}}>
-            Welcome, <strong style={{color:C.navy}}>{form.name}</strong>!<br/>
-            You've secured your seat in<br/>
-            <strong style={{color:C.gold}}>Speak English With Confidence</strong>
-          </p>
-          <div style={{background:`linear-gradient(135deg,${C.navy},${C.navyMid})`,borderRadius:14,padding:"16px 20px",margin:"20px 0 24px"}}>
-            <p style={{color:C.goldLight,fontWeight:700,fontSize:14,margin:"0 0 4px"}}>📅 Classes start: 15 June 2026 (Mon)</p>
-            <p style={{color:"rgba(255,255,255,0.75)",fontSize:13,margin:0}}>🕗 8:00 – 9:00 PM · Google Meet</p>
+      <div style={{minHeight:"100vh",background:C.cream,padding:"32px 16px"}}>
+        <div className="anim-scaleIn" style={{background:C.white,borderRadius:24,padding:"36px 28px",maxWidth:560,margin:"0 auto",border:`1px solid ${C.creamMid}`}}>
+          <div style={{textAlign:"center",marginBottom:24}}>
+            <div style={{width:72,height:72,borderRadius:"50%",background:C.goldPale,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",fontSize:32,animation:"starPop 0.6s cubic-bezier(.22,.68,0,1.2) both"}}>🎓</div>
+            <h2 style={{fontFamily:"Playfair Display,serif",fontSize:26,color:C.navy,marginBottom:6,fontWeight:900}}>You're In!</h2>
+            <p style={{color:C.textMute,fontSize:14,margin:0}}>
+              Welcome, <strong style={{color:C.navy}}>{form.name}</strong> — you've secured your seat in{" "}
+              <strong style={{color:C.gold}}>Speak English With Confidence</strong>
+            </p>
           </div>
-          <p style={{fontSize:13,color:C.textMute,marginBottom:28}}>Google Meet link will be sent to <strong>{form.phone}</strong> via WhatsApp.</p>
+          <div style={{background:`linear-gradient(135deg,${C.navy},${C.navyMid})`,borderRadius:14,padding:"14px 18px",marginBottom:22,textAlign:"center"}}>
+            <p style={{color:C.goldLight,fontWeight:700,fontSize:13,margin:"0 0 4px"}}>📅 Classes start: 15 June 2026 (Mon)</p>
+            <p style={{color:"rgba(255,255,255,0.75)",fontSize:12,margin:0}}>🕗 8:00 – 9:00 PM · Google Meet link via WhatsApp: <strong>{form.phone}</strong></p>
+          </div>
+          <WelcomeGuide name={form.name.split(" ")[0]}/>
           <button className="btn-glow anim-pulse" onClick={()=>{setView("home");setStep(0);setForm({name:"",email:"",phone:"",city:""});}}
-            style={{background:C.navy,color:C.goldLight,border:"none",borderRadius:12,padding:"13px 36px",fontSize:15,cursor:"pointer",fontFamily:"Inter,sans-serif",fontWeight:700,letterSpacing:0.5}}>
+            style={{width:"100%",marginTop:24,background:C.navy,color:C.goldLight,border:"none",borderRadius:12,padding:"13px 36px",fontSize:15,cursor:"pointer",fontFamily:"Inter,sans-serif",fontWeight:700,letterSpacing:0.5}}>
             ← Back to Home
           </button>
         </div>
@@ -312,25 +451,28 @@ export default function App() {
                     </div>
                   ))}
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",paddingTop:14}}>
-                    <span style={{fontWeight:700,color:C.navy}}>Course Fee</span>
-                    <span style={{fontWeight:900,color:C.gold,fontSize:26,fontFamily:"Playfair Display,serif"}}>₹999</span>
+                    <span style={{fontWeight:700,color:C.navy}}>Initial Payment</span>
+                    <span style={{fontWeight:900,color:C.gold,fontSize:26,fontFamily:"Playfair Display,serif"}}>₹300</span>
                   </div>
+                  <p style={{color:C.textMute,fontSize:12,margin:"8px 0 0"}}>Due before Monday afternoon · remaining balance within 10 days of joining</p>
                 </div>
                 {/* UPI */}
                 <div style={{background:C.goldPale,border:`1px solid ${C.gold}`,borderRadius:12,padding:"16px 18px",marginBottom:20}}>
                   <p style={{fontWeight:700,color:C.navy,fontSize:14,margin:"0 0 6px"}}>💳 Pay via UPI / GPay / PhonePe</p>
-                  <p style={{color:C.textMute,fontSize:13,margin:"0 0 4px"}}>Send ₹999 to:</p>
-                  <p style={{color:C.navy,fontWeight:800,fontSize:15,margin:"0 0 8px",fontFamily:"monospace"}}>learnenglishwithshas@gmail.com</p>
-                  <p style={{color:C.textMute,fontSize:12,margin:0}}>After payment, share your screenshot on WhatsApp or email.</p>
+                  <p style={{color:C.textMute,fontSize:13,margin:"0 0 4px"}}>Send ₹300 to:</p>
+                  <p style={{color:C.navy,fontWeight:800,fontSize:15,margin:"0 0 4px",fontFamily:"monospace",textAlign:"center"}}>{UPI_ID}</p>
+                  <PaymentQR />
+                  <p style={{color:C.textMute,fontSize:12,margin:0,textAlign:"center"}}>After payment, share your screenshot on WhatsApp or email.</p>
                 </div>
+                {submitError&&<p style={{...errS,textAlign:"center",marginBottom:12}}>{submitError}</p>}
                 <div style={{display:"flex",gap:10}}>
-                  <button onClick={()=>setStep(0)}
-                    style={{flex:1,background:"transparent",color:C.navy,border:`2px solid ${C.navyMid}`,borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"Inter,sans-serif",transition:"all 0.2s"}}>
+                  <button onClick={()=>setStep(0)} disabled={submitting}
+                    style={{flex:1,background:"transparent",color:C.navy,border:`2px solid ${C.navyMid}`,borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:submitting?"not-allowed":"pointer",opacity:submitting?0.6:1,fontFamily:"Inter,sans-serif",transition:"all 0.2s"}}>
                     ← Back
                   </button>
-                  <button className="btn-glow anim-pulse" onClick={()=>setView("success")}
-                    style={{flex:2,background:`linear-gradient(135deg,${C.gold},${C.goldLight})`,color:C.navy,border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:"Inter,sans-serif"}}>
-                    Confirm Booking 🎉
+                  <button className="btn-glow anim-pulse" onClick={confirmBooking} disabled={submitting}
+                    style={{flex:2,background:`linear-gradient(135deg,${C.gold},${C.goldLight})`,color:C.navy,border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:800,cursor:submitting?"not-allowed":"pointer",opacity:submitting?0.7:1,fontFamily:"Inter,sans-serif"}}>
+                    {submitting?"Sending…":"Confirm Booking 🎉"}
                   </button>
                 </div>
                 <p style={{fontSize:11,color:C.textMute,textAlign:"center",marginTop:10}}>Limited seats · Small batch · Personal attention</p>
@@ -350,7 +492,7 @@ export default function App() {
       {/* NAV */}
       <nav style={{background:C.navyDark,padding:"0 28px",display:"flex",alignItems:"center",justifyContent:"space-between",height:60,position:"sticky",top:0,zIndex:100}}>
         <span style={{fontFamily:"Playfair Display,serif",fontSize:20,color:C.white,fontWeight:900,letterSpacing:0.5}}>
-          Lingua<span style={{color:C.goldLight}}>Bright</span>
+          LEARN WITH<span style={{color:C.goldLight}}> SHAS</span>
         </span>
         <div style={{display:"flex",gap:20,alignItems:"center"}}>
           {["Courses","Schedule","About"].map(l=>(
